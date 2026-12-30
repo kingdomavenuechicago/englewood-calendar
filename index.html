@@ -108,7 +108,7 @@
   <div id="ecc-head">
     <div id="ecc-headrow">
       <div>
-        <h1>Englewood <span>Connected Calendar</span></h1>
+        <h1>Englewood <span>Connected Calendar <span id="ecc-year"></span></span></h1>
         <p>Powered by Englewood &middot; Hosted by Kingdom Avenue Inc.</p>
       </div>
       <div class="ecc-stats">
@@ -227,7 +227,7 @@ function parseCSV(text) {
     var row = splitRow(lines[i]);
     if (!row[1] || !row[3]) continue;
     results.push({
-      id:       (row[0]||'ev'+i).trim(),
+      id:       'ev'+i,
       name:     (row[1]||'').trim(),
       org:      (row[2]||'').trim(),
       date:     (row[3]||'').trim(),
@@ -238,7 +238,9 @@ function parseCSV(text) {
       recurrence:(row[8]||'').trim().toLowerCase(),
       end_date: (row[9]||'').trim(),
       cat:      (row[10]||'').trim() || CAT_FALLBACK[row[0]||''] || '',
-      audience: (row[11]||'').trim()
+      audience: (row[11]||'').trim(),
+      time:     (row[12]||'').trim(),
+      place:    (row[13]||'').trim()
     });
   }
   return results;
@@ -276,7 +278,13 @@ function loadAndRender() {
 
 var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 var filt = 'all';
-var calY = 2026, calM = 1;
+// Opens on the current month (never earlier than January 2027)
+var NOW = new Date();
+var START = NOW < new Date(2027,0,1) ? new Date(2027,0,1) : NOW;
+var calY = START.getFullYear(), calM = START.getMonth();
+var TODAY = NOW.getFullYear()+'-'+String(NOW.getMonth()+1).padStart(2,'0')+'-'+String(NOW.getDate()).padStart(2,'0');
+var showPast = false;
+document.getElementById('ecc-year').textContent = calY;
 
 function fmtShort(d){ var p=d.split('-'); return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
 function fmtLong(d){ var p=d.split('-'); return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}); }
@@ -292,9 +300,12 @@ function getFiltered(){
 }
 
 function renderList(){
-  var evs=getFiltered();
+  var all=getFiltered();
+  var evs=showPast?all:all.filter(function(e){return e.date>=TODAY;});
   var el=document.getElementById('ecc-list');
-  if(!evs.length){el.innerHTML='<div class="ecc-empty">No events match your search.</div>';return;}
+  var past=all.filter(function(e){return e.date<TODAY;}).length;
+  var tog=past?'<div style="text-align:center;margin-bottom:16px"><button class="ecc-filter" onclick="eccTogglePast()">'+(showPast?'Hide past events':'Show past events ('+past+')')+'</button></div>':'';
+  if(!evs.length){el.innerHTML=tog+'<div class="ecc-empty">No upcoming events match your search.</div>';return;}
   var byMonth={};
   evs.forEach(function(e){var k=e.date.substring(0,7);if(!byMonth[k])byMonth[k]=[];byMonth[k].push(e);});
   var h='';
@@ -305,7 +316,7 @@ function renderList(){
     list.forEach(function(e){
       var bc=e.ka?'#C9A227':catColor(e.cat);
       h+='<div class="ecc-card'+(e.ka?' ka':'')+'" style="border-left-color:'+bc+'" onclick="eccOpenModal(\''+e.id+'\')">';
-      h+='<div class="ecc-cdate">'+fmtShort(e.date)+'</div>';
+      h+='<div class="ecc-cdate">'+fmtShort(e.date)+(e.time?' &middot; '+e.time:'')+'</div>';
       h+='<div class="ecc-cname">'+e.name+'</div>';
       h+='<div class="ecc-corg">'+e.org+'</div>';
       if(e.cat&&!e.ka) h+='<div class="ecc-cat-badge" style="background:'+catColor(e.cat)+'22;color:'+catColor(e.cat)+'">'+e.cat+'</div>';
@@ -316,7 +327,7 @@ function renderList(){
     });
     h+='</div></div>';
   });
-  el.innerHTML=h;
+  el.innerHTML=tog+h;
 }
 
 function renderCal(){
@@ -365,6 +376,7 @@ window.eccShowCal=function(){
   document.getElementById('ecc-btn-cal').className='ecc-vbtn on';
   renderCal();
 };
+window.eccTogglePast=function(){showPast=!showPast;renderList();};
 window.eccPrev=function(){calM--;if(calM<0){calM=11;calY--;}renderCal();};
 window.eccNext=function(){calM++;if(calM>11){calM=0;calY++;}renderCal();};
 window.eccSetFilter=function(f,btn){
@@ -388,6 +400,8 @@ window.eccOpenModal=function(id){
   if(!e.ka) h+='<div class="ecc-morg">'+e.org+'</div>';
   h+='<hr>';
   h+='<div class="ecc-mrow"><div class="mi">&#128197;</div><div><div class="ecc-mfl">Date</div><div class="ecc-mfv">'+fmtLong(e.date)+'</div></div></div>';
+  if(e.time) h+='<div class="ecc-mrow"><div class="mi">&#128336;</div><div><div class="ecc-mfl">Time</div><div class="ecc-mfv">'+e.time+'</div></div></div>';
+  if(e.place) h+='<div class="ecc-mrow"><div class="mi">&#128205;</div><div><div class="ecc-mfl">Location</div><div class="ecc-mfv">'+e.place+'</div></div></div>';
   if(e.cat) h+='<div class="ecc-mrow"><div class="mi">&#127968;</div><div><div class="ecc-mfl">Category</div><div class="ecc-mfv"><span style="background:'+cc+'22;color:'+cc+';font-weight:700;padding:2px 8px;border-radius:4px;font-size:11px">'+e.cat+'</span></div></div></div>';
   if(e.audience) h+='<div class="ecc-mrow"><div class="mi">&#128101;</div><div><div class="ecc-mfl">Target Audience</div><div class="ecc-mfv">'+e.audience+'</div></div></div>';
   if(e.desc) h+='<div class="ecc-mrow"><div class="mi">&#128203;</div><div><div class="ecc-mfl">About</div><div class="ecc-mfv">'+e.desc+'</div></div></div>';
@@ -397,7 +411,7 @@ window.eccOpenModal=function(id){
   var dStart=dp[0]+dp[1]+dp[2];
   var dEnd=new Date(+dp[0],+dp[1]-1,+dp[2]+1);
   var dEndStr=dEnd.getFullYear()+String(dEnd.getMonth()+1).padStart(2,'0')+String(dEnd.getDate()).padStart(2,'0');
-  var gcalUrl='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(e.name)+'&dates='+dStart+'/'+dEndStr+'&details='+encodeURIComponent((e.desc||'')+'\n\nHosted by: '+e.org)+'&location='+encodeURIComponent('Englewood, Chicago, IL');
+  var gcalUrl='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(e.name)+'&dates='+dStart+'/'+dEndStr+'&details='+encodeURIComponent((e.desc||'')+'\n\nHosted by: '+e.org)+'&location='+encodeURIComponent(e.place||'Englewood, Chicago, IL');
   h+='<hr>';
   h+='<a class="ecc-sbtn gcal" href="'+gcalUrl+'" target="_blank" rel="noopener">&#128197; + Add to Google Calendar</a>';
   // Social share
